@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { VERSIONS, DEFAULT_VERSION } = require('./versions');
+const { cleanCity } = require('./weather');
 
 const SCREENS = {
   phone: { width: 1080, height: 2160, density: 420 },
@@ -13,7 +14,7 @@ const SCREENS = {
 /** Defaults that leave the computer room to breathe. */
 function defaultSettings({ totalMem, cpus }) {
   const gb = totalMem / 1024 ** 3;
-  return { memory: gb >= 15 ? 4096 : gb >= 7 ? 3072 : 2048, cores: Math.max(1, Math.min(4, Math.floor(cpus / 2))), screen: 'phone', version: DEFAULT_VERSION };
+  return { memory: gb >= 15 ? 4096 : gb >= 7 ? 3072 : 2048, cores: Math.max(1, Math.min(4, Math.floor(cpus / 2))), screen: 'phone', version: DEFAULT_VERSION, home: 'ours', city: null };
 }
 
 function cleanSettings(input, defaults, cpus) {
@@ -23,6 +24,8 @@ function cleanSettings(input, defaults, cpus) {
     cores: Number.isInteger(Number(s.cores)) ? Math.min(Math.max(1, Number(s.cores)), Math.max(1, cpus)) : defaults.cores,
     screen: Object.hasOwn(SCREENS, s.screen) ? s.screen : defaults.screen,
     version: Object.hasOwn(VERSIONS, s.version) ? String(s.version) : defaults.version,
+    home: s.home === 'stock' ? 'stock' : 'ours', // home screen of the Galaxy-sized devices
+    city: cleanCity(s.city),
   };
 }
 

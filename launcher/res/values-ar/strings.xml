@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <bool name="rtl">true</bool>
+  <string name="name">واجهة المشغّل</string>
+  <string name="apps">التطبيقات</string>
+  <string name="no_city">اختيار المدينة من إعدادات البرنامج على الكمبيوتر</string>
+  <string name="add">إضافة إلى الشاشة الرئيسية</string>
+  <string name="remove">إزالة من الشاشة الرئيسية</string>
+  <string name="info">معلومات التطبيق</string>
+  <string name="uninstall">حذف التطبيق</string>
+  <string name="full">الشاشة الرئيسية ممتلئة</string>
+  <string name="cannot_open">تعذّر فتح هذا التطبيق</string>
+</resources>

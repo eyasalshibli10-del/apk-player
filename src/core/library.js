@@ -1,8 +1,8 @@
 'use strict';
 const { readJson, writeJson } = require('./store');
 
-// Demo apps that ship inside Google's old images.
-const BUNDLED = /^com\.(android|example\.android)\./;
+// Demo apps that ship inside Google's old images, and our own home screen.
+const BUNDLED = /^(com\.(android|example\.android)\.|apkplayer\.home$)/;
 
 /** The saved list of installed apps, so it shows even while Android is off. */
 class Library {

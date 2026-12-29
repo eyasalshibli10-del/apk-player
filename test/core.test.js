@@ -11,6 +11,8 @@ const { explain } = require('../src/core/accel');
 const { readApk } = require('../src/core/apk');
 const { Library } = require('../src/core/library');
 const { Device } = require('../src/core/device');
+const { applyHome, sendWeather, APK, VERSION_CODE } = require('../src/core/home');
+const { findCity, fetchWeather } = require('../src/core/weather');
 
 test('an Arabic Windows user name still gets an ASCII data folder', () => {
   const root = chooseDataRoot({ platform: 'win32', home: 'C:\\Users\\محمد', env: { LOCALAPPDATA: 'C:\\Users\\محمد\\AppData\\Local', USERNAME: 'محمد', ProgramData: 'C:\\ProgramData' } });
@@ -20,9 +22,9 @@ test('an Arabic Windows user name still gets an ASCII data folder', () => {
 
 test('bad settings fall back to safe values', () => {
   const d = defaultSettings({ totalMem: 8 * 1024 ** 3, cpus: 8 });
-  assert.deepEqual(d, { memory: 3072, cores: 4, screen: 'phone', version: '14' });
-  assert.deepEqual(cleanSettings({ memory: 1, cores: 99, screen: 'constructor', version: '99' }, d, 8), { memory: 3072, cores: 8, screen: 'phone', version: '14' });
-  assert.deepEqual(cleanSettings({ memory: '4096', cores: '2', screen: 'tablet', version: '17' }, d, 8), { memory: 4096, cores: 2, screen: 'tablet', version: '17' });
+  assert.deepEqual(d, { memory: 3072, cores: 4, screen: 'phone', version: '14', home: 'ours', city: null });
+  assert.deepEqual(cleanSettings({ memory: 1, cores: 99, screen: 'constructor', version: '99', home: 'x', city: 'Riyadh' }, d, 8), { memory: 3072, cores: 8, screen: 'phone', version: '14', home: 'ours', city: null });
+  assert.deepEqual(cleanSettings({ memory: '4096', cores: '2', screen: 'tablet', version: '17', home: 'stock' }, d, 8), { memory: 4096, cores: 2, screen: 'tablet', version: '17', home: 'stock', city: null });
 });
 
 test('the virtual device file follows the settings', () => {
@@ -82,7 +84,7 @@ test('the app list follows the device and survives a restart', () => {
   const lib = new Library(file);
   lib.add({ pkg: 'a.b', label: 'أ' });
   lib.add({ pkg: 'c.d', label: 'ج' });
-  lib.sync(['a.b', 'e.f', 'com.android.smoketest', 'com.example.android.apis']);
+  lib.sync(['a.b', 'e.f', 'com.android.smoketest', 'apkplayer.home', 'com.example.android.apis']);
   assert.deepEqual(new Library(file).apps.map((a) => a.label), ['أ', 'e.f']);
 });
 
@@ -169,4 +171,60 @@ test('package names cannot smuggle shell commands', posix, async () => {
   await d.start(settings);
   await assert.rejects(d.launch('a.b; reboot'), { code: 'BAD_PACKAGE' });
   d.child.kill();
+});
+
+/** Records every adb command, and answers from [pattern, reply] pairs. */
+function recorder(sdk, answers) {
+  const calls = [];
+  const dir = tempDir();
+  return { calls, sdk, paths: { tmp: dir }, adb: async (args) => {
+    const line = args.join(' ');
+    calls.push(line);
+    const hit = answers.findIndex(([pattern]) => pattern.test(line));
+    return { ok: true, output: hit < 0 ? '' : answers[hit].length > 2 ? answers[hit].splice(1, 1)[0] : answers[hit][1] };
+  } };
+}
+
+test('the bundled home screen is the version the program expects', async () => {
+  const info = await readApk(APK);
+  assert.equal(info.pkg, 'apkplayer.home');
+  assert.equal(info.version, String(VERSION_CODE));
+});
+
+test('old Android switches its own home off, and back on before ours is removed', async () => {
+  const list = [/pm list packages/, 'package:com.android.launcher\r\npackage:com.a\r\n'];
+  const d = recorder(18, [list, [/install -r/, 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]', 'Success']]);
+  assert.equal(await applyHome(d, true), true);
+  assert.ok(d.calls.includes('uninstall apkplayer.home'), 'a copy with another key is replaced');
+  assert.ok(d.calls.includes('shell pm disable com.android.launcher'));
+  assert.deepEqual(fs.readdirSync(d.paths.tmp), []);
+
+  const back = recorder(18, [list, [/dumpsys package/, `Package [apkplayer.home] (1):\n versionCode=${VERSION_CODE}`]]);
+  assert.equal(await applyHome(back, false), false);
+  assert.ok(back.calls.indexOf('shell pm enable com.android.launcher') < back.calls.indexOf('uninstall apkplayer.home'));
+});
+
+test('a home screen that cannot be installed leaves the original in place', async () => {
+  const d = recorder(18, [[/install -r/, 'Failure [X]']]);
+  assert.equal(await applyHome(d, true), false);
+  assert.ok(!d.calls.some((c) => c.includes('pm disable')));
+});
+
+test('Android 7 and later choose the home screen without switching anything off', async () => {
+  const d = recorder(28, [[/dumpsys package/, `Package [apkplayer.home] (1):\n versionCode=${VERSION_CODE} minSdk=10`]]);
+  assert.equal(await applyHome(d, true), true);
+  assert.ok(d.calls.some((c) => c.includes('set-home-activity apkplayer.home/.HomeActivity')));
+  assert.ok(!d.calls.some((c) => /install|pm disable/.test(c)));
+});
+
+test('weather is read, and a city name cannot carry shell commands', async () => {
+  const reply = (body) => async () => ({ ok: true, json: async () => body });
+  const city = await findCity(reply({ results: [{ name: "x'; reboot", country: 'ص', latitude: 24.7, longitude: 46.7 }] }), 'x');
+  await assert.rejects(findCity(reply({}), 'لا شيء'), { code: 'CITY' });
+  await assert.rejects(findCity(async () => { throw new Error('offline'); }, 'x'), { code: 'WEATHER' });
+  const weather = await fetchWeather(reply({ current: { temperature_2m: -0.6, weather_code: 3, is_day: 0 }, daily: { temperature_2m_max: [4.4], temperature_2m_min: [-5.2] } }), city);
+  assert.deepEqual({ ...weather, city: '' }, { city: '', now: -1, high: 4, low: -5, code: 3, day: false });
+  const d = recorder(28, []);
+  await sendWeather(d, weather);
+  assert.match(d.calls[0], /--es data [0-9a-f]+$/);
 });

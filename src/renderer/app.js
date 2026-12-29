@@ -150,6 +150,7 @@ const form = $('settings').querySelector('form');
 function updateVersionFields() {
   const picked = state.versions.find((v) => v.id === form.elements.version.value);
   $('galaxy-note').hidden = !picked.galaxy;
+  $('galaxy-fields').hidden = !picked.galaxy;
   form.elements.screen.disabled = picked.galaxy;
 }
 form.elements.version.onchange = updateVersionFields;
@@ -162,7 +163,8 @@ $('open-settings').onclick = () => {
     return group;
   }));
   form.elements.cores.replaceChildren(...Array.from({ length: Math.min(state.cores, 8) }, (_, i) => new Option(i + 1, i + 1)));
-  for (const key of ['version', 'memory', 'cores', 'screen']) form.elements[key].value = state.settings[key];
+  for (const key of ['version', 'memory', 'cores', 'screen', 'home']) form.elements[key].value = state.settings[key];
+  form.elements.city.value = state.settings.city?.name || '';
   updateVersionFields();
   $('accel-result').textContent = '';
   $('settings').returnValue = 'cancel';

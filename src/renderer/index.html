@@ -84,6 +84,16 @@
         <option value="tablet">تابلت بالعرض (1920 × 1200)</option>
       </select>
     </label>
+    <div id="galaxy-fields" hidden>
+      <label>الشاشة الرئيسية
+        <select name="home">
+          <option value="ours">تصميم البرنامج (ساعة وطقس)</option>
+          <option value="stock">واجهة أندرويد الأصلية</option>
+        </select>
+      </label>
+      <label>مدينة الطقس <input name="city" type="text" maxlength="80" placeholder="مثال: الرياض" aria-describedby="city-note"></label>
+      <p id="city-note" class="muted">اسم المدينة يُرسل إلى خدمة Open-Meteo لجلب الطقس. تركه فارغًا يوقف ذلك.</p>
+    </div>
     <p class="muted">تُطبَّق بقية التغييرات عند تشغيل الأندرويد في المرة القادمة.</p>
     <div class="row">
       <button type="button" id="check-accel" class="secondary">فحص الجهاز</button>

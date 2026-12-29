@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <bool name="rtl">false</bool>
+  <string name="name">Player Home</string>
+  <string name="apps">Apps</string>
+  <string name="no_city">Choose your city in the PC app settings</string>
+  <string name="add">Add to home screen</string>
+  <string name="remove">Remove from home screen</string>
+  <string name="info">App info</string>
+  <string name="uninstall">Uninstall</string>
+  <string name="full">The home screen is full</string>
+  <string name="cannot_open">This app could not be opened</string>
+  <style name="Home" parent="@android:style/Theme.NoTitleBar">
+    <item name="android:windowBackground">@android:color/black</item>
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
+</resources>

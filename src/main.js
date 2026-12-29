@@ -13,6 +13,8 @@ const { checkAccel, enableFeature } = require('./core/accel');
 const { defaultSettings, cleanSettings } = require('./core/avd');
 const { readJson, writeJson } = require('./core/store');
 const { VERSIONS } = require('./core/versions');
+const { applyHome, sendWeather } = require('./core/home');
+const { findCity, fetchWeather } = require('./core/weather');
 const { UserError } = require('./core/errors');
 
 const paths = layout(chooseDataRoot({ platform: process.platform, env: process.env, home: os.homedir() }));
@@ -24,6 +26,7 @@ let catalog = null;
 let setupAbort = null;
 let installed = false;
 let quitting = false;
+let homeReady = null;
 let busy = null; // text shown while an app is being installed, opened or removed
 let queue = Promise.resolve();
 const pendingFiles = [];
@@ -43,6 +46,32 @@ const pushState = () => send('state', snapshot());
 
 device.on('state', pushState);
 
+/** Put our home screen on the Galaxy-sized devices. Android stays usable if this fails. */
+async function updateHome() {
+  if (device.state !== 'on' || !VERSIONS[device.version].galaxy) return;
+  try {
+    if (!await applyHome(device, settings().home === 'ours')) return;
+    await device.unlock();
+    updateWeather(); // not awaited: the network may be slow
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function updateWeather() {
+  const { home, city } = settings();
+  if (device.state !== 'on' || !VERSIONS[device.version].galaxy || home !== 'ours') return;
+  try {
+    await sendWeather(device, city && { city: city.name }); // shows the city even while offline
+    if (!city) return;
+    const weather = await fetchWeather(fetch, city);
+    if (device.state === 'on' && settings().city?.name === city.name) await sendWeather(device, weather);
+  } catch (err) {
+    console.error(err);
+  }
+}
+setInterval(updateWeather, 30 * 60 * 1000);
+
 async function startDevice() {
   if (device.state === 'on') return;
   if (!device.starting) {
@@ -50,7 +79,9 @@ async function startDevice() {
     if (!accel.ok) throw new UserError(`ACCEL_${accel.reason.toUpperCase()}`, accel.message);
   }
   await device.start(settings());
+  await (homeReady ||= updateHome().finally(() => { homeReady = null; }));
   library.sync(await device.packages());
+  pushState();
 }
 
 /** Run app actions one after another, showing `text` meanwhile. */
@@ -149,8 +180,9 @@ const handlers = {
     });
     return true;
   },
-  saveSettings: async (input) => {
-    const next = cleanSettings({ ...settings(), ...input }, defaults, os.cpus().length);
+  saveSettings: async ({ city: cityName, ...input }) => {
+    const before = settings();
+    const next = cleanSettings({ ...before, ...input, city: before.city }, defaults, os.cpus().length);
     if (next.version !== settings().version) {
       if (busy || setupAbort) throw new UserError('BUSY', 'توجد عملية جارية. يمكن تغيير الإصدار بعد انتهائها.');
       await device.stop();
@@ -163,6 +195,12 @@ const handlers = {
       installed = isInstalled(paths, next.version);
     }
     pushState();
+    if (next.home !== before.home) await enqueue('تغيير الشاشة الرئيسية', updateHome);
+    const name = typeof cityName === 'string' ? cityName.trim().slice(0, 80) : before.city?.name || '';
+    if (name === (before.city?.name || '')) return;
+    writeJson(paths.settings, { ...next, city: name ? await findCity(fetch, name) : null });
+    pushState();
+    updateWeather();
   },
   checkAccel: () => checkAccel({ emulator: paths.emulator, env: deviceEnv(paths), platform: process.platform }),
   enableFeature: () => enableFeature(),

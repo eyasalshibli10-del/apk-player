@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>مشغّل الأندرويد</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>مشغّل الأندرويد</h1>
+  <span id="status" class="status" role="status"></span>
+</header>
+
+<div id="notice" class="notice" role="alert" hidden>
+  <p id="notice-text"></p>
+  <button id="notice-fix" class="secondary" hidden>تفعيل الميزة</button>
+  <button id="notice-close" class="plain" aria-label="إخفاء الرسالة">✕</button>
+</div>
+
+<main id="setup" hidden>
+  <section id="setup-intro">
+    <h2>تجهيز الأندرويد لأول مرة</h2>
+    <p>يُنزَّل محاكي أندرويد 14 الرسمي من Google، بحجم 2 جيجابايت تقريبًا. يحتاج إلى 14 جيجابايت فارغة على القرص، ويحدث هذا مرة واحدة فقط.</p>
+    <button id="show-license" class="primary">متابعة</button>
+  </section>
+  <section id="setup-license" hidden>
+    <h2>رخصة Google</h2>
+    <p>مكونات الأندرويد مقدمة من Google بموجب هذه الرخصة:</p>
+    <pre id="license-text" dir="ltr" tabindex="0"></pre>
+    <button id="accept" class="primary">موافقة وتنزيل</button>
+  </section>
+  <section id="setup-progress" hidden>
+    <h2 id="progress-title">جارٍ التجهيز</h2>
+    <progress id="progress" max="1" aria-labelledby="progress-title"></progress>
+    <p id="progress-detail"></p>
+    <button id="cancel-setup" class="secondary">إيقاف مؤقت</button>
+  </section>
+</main>
+
+<main id="home" hidden>
+  <button id="drop" class="drop">
+    <strong>اسحب ملف APK هنا</strong>
+    <span>أو اضغط لاختيار ملف من الكمبيوتر</span>
+  </button>
+  <section>
+    <h2>تطبيقاتي</h2>
+    <p id="empty" class="muted">لا توجد تطبيقات بعد. أول ملف APK يُفتح سيظهر هنا.</p>
+    <ul id="apps"></ul>
+  </section>
+</main>
+
+<footer id="controls" hidden>
+  <button id="power" class="primary"></button>
+  <button id="open-settings" class="secondary">الإعدادات</button>
+  <span id="busy" class="muted" role="status"></span>
+</footer>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>الإعدادات</h2>
+    <label>الذاكرة
+      <select name="memory">
+        <option value="2048">2 جيجابايت</option>
+        <option value="3072">3 جيجابايت</option>
+        <option value="4096">4 جيجابايت</option>
+        <option value="6144">6 جيجابايت</option>
+        <option value="8192">8 جيجابايت</option>
+      </select>
+    </label>
+    <label>أنوية المعالج <select name="cores"></select></label>
+    <label>الشاشة
+      <select name="screen">
+        <option value="phone">جوال (1080 × 2160)</option>
+        <option value="small">جوال صغير وأخف (720 × 1280)</option>
+        <option value="tablet">تابلت بالعرض (1920 × 1200)</option>
+      </select>
+    </label>
+    <p class="muted">تُطبَّق التغييرات عند تشغيل الأندرويد في المرة القادمة.</p>
+    <div class="row">
+      <button type="button" id="check-accel" class="secondary">فحص الجهاز</button>
+      <button type="button" id="open-log" class="secondary">سجل المحاكي</button>
+    </div>
+    <p id="accel-result" role="status"></p>
+    <div class="row end">
+      <button value="save" class="primary">حفظ</button>
+      <button value="cancel" class="secondary" formnovalidate>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="closing" class="closing" hidden><p>جارٍ حفظ بيانات الأندرويد وإغلاقه…</p></div>
+<script src="app.js"></script>
+</body>
+</html>

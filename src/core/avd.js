@@ -1,0 +1,67 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const AVD_NAME = 'player';
+const SCREENS = {
+  phone: { width: 1080, height: 2160, density: 420 },
+  tablet: { width: 1920, height: 1200, density: 240 },
+  small: { width: 720, height: 1280, density: 320 },
+};
+
+/** Defaults that leave the computer room to breathe. */
+function defaultSettings({ totalMem, cpus }) {
+  const gb = totalMem / 1024 ** 3;
+  return { memory: gb >= 15 ? 4096 : gb >= 7 ? 3072 : 2048, cores: Math.max(1, Math.min(4, Math.floor(cpus / 2))), screen: 'phone' };
+}
+
+function cleanSettings(input, defaults, cpus) {
+  const s = { ...defaults, ...input };
+  return {
+    memory: [2048, 3072, 4096, 6144, 8192].includes(Number(s.memory)) ? Number(s.memory) : defaults.memory,
+    cores: Number.isInteger(Number(s.cores)) ? Math.min(Math.max(1, Number(s.cores)), Math.max(1, cpus)) : defaults.cores,
+    screen: Object.hasOwn(SCREENS, s.screen) ? s.screen : defaults.screen,
+  };
+}
+
+/** Write the virtual device files directly, which saves shipping Java and avdmanager. */
+function writeAvd(paths, settings) {
+  const dir = path.join(paths.avdHome, `${AVD_NAME}.avd`);
+  const screen = SCREENS[settings.screen];
+  fs.mkdirSync(dir, { recursive: true });
+  const config = {
+    'AvdId': AVD_NAME,
+    'avd.ini.displayname': 'Android Player',
+    'avd.ini.encoding': 'UTF-8',
+    'PlayStore.enabled': 'no',
+    'abi.type': 'x86_64',
+    'hw.cpu.arch': 'x86_64',
+    'hw.cpu.ncore': settings.cores,
+    'hw.ramSize': `${settings.memory}M`,
+    'vm.heapSize': '512M',
+    'disk.dataPartition.size': '8G',
+    'hw.lcd.width': screen.width,
+    'hw.lcd.height': screen.height,
+    'hw.lcd.density': screen.density,
+    'hw.initialOrientation': screen.width > screen.height ? 'landscape' : 'portrait',
+    'hw.gpu.enabled': 'yes',
+    'hw.gpu.mode': 'auto',
+    'hw.keyboard': 'yes',
+    'hw.mainKeys': 'no',
+    'hw.audioInput': 'yes',
+    'hw.audioOutput': 'yes',
+    'hw.camera.back': 'virtualscene',
+    'hw.camera.front': 'emulated',
+    'hw.sdCard': 'no',
+    'showDeviceFrame': 'no',
+    'fastboot.forceColdBoot': 'no',
+    'image.sysdir.1': 'system-images/android-34/google_apis/x86_64/',
+    'tag.id': 'google_apis',
+    'tag.display': 'Google APIs',
+    'target': 'android-34',
+  };
+  fs.writeFileSync(path.join(dir, 'config.ini'), Object.entries(config).map(([k, v]) => `${k}=${v}\n`).join(''));
+  fs.writeFileSync(path.join(paths.avdHome, `${AVD_NAME}.ini`), `avd.ini.encoding=UTF-8\npath=${dir}\ntarget=android-34\n`);
+}
+
+module.exports = { AVD_NAME, SCREENS, defaultSettings, cleanSettings, writeAvd };

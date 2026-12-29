@@ -1,0 +1,126 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { tempDir, makeZip } = require('./helpers');
+const { chooseDataRoot, layout } = require('../src/core/paths');
+const { cleanSettings, defaultSettings, writeAvd } = require('../src/core/avd');
+const { installError } = require('../src/core/errors');
+const { explain } = require('../src/core/accel');
+const { readApk } = require('../src/core/apk');
+const { Library } = require('../src/core/library');
+const { Device } = require('../src/core/device');
+
+test('an Arabic Windows user name still gets an ASCII data folder', () => {
+  const root = chooseDataRoot({ platform: 'win32', home: 'C:\\Users\\محمد', env: { LOCALAPPDATA: 'C:\\Users\\محمد\\AppData\\Local', USERNAME: 'محمد', ProgramData: 'C:\\ProgramData' } });
+  assert.match(root, /^C:\\ProgramData\\ApkPlayer\\[0-9a-f]+$/);
+  assert.equal(chooseDataRoot({ platform: 'win32', home: 'C:\\Users\\Sam', env: { LOCALAPPDATA: 'C:\\Users\\Sam\\AppData\\Local' } }), 'C:\\Users\\Sam\\AppData\\Local\\ApkPlayer');
+});
+
+test('bad settings fall back to safe values', () => {
+  const d = defaultSettings({ totalMem: 8 * 1024 ** 3, cpus: 8 });
+  assert.deepEqual(d, { memory: 3072, cores: 4, screen: 'phone' });
+  assert.deepEqual(cleanSettings({ memory: 1, cores: 99, screen: 'constructor' }, d, 8), { memory: 3072, cores: 8, screen: 'phone' });
+  assert.deepEqual(cleanSettings({ memory: '4096', cores: '2', screen: 'tablet' }, d, 8), { memory: 4096, cores: 2, screen: 'tablet' });
+});
+
+test('the virtual device file follows the settings', () => {
+  const paths = layout(tempDir());
+  writeAvd(paths, { memory: 4096, cores: 2, screen: 'tablet' });
+  const ini = fs.readFileSync(path.join(paths.avdHome, 'player.avd/config.ini'), 'utf8');
+  assert.match(ini, /^hw\.ramSize=4096M$/m);
+  assert.match(ini, /^hw\.initialOrientation=landscape$/m);
+});
+
+test('install failures are explained', () => {
+  assert.equal(installError('Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]').code, 'INSTALL_FAILED_NO_MATCHING_ABIS');
+  assert.match(installError('Failure [INSTALL_FAILED_SOMETHING_NEW]').message, /INSTALL_FAILED_SOMETHING_NEW/);
+});
+
+test('BIOS and Windows feature problems are told apart', () => {
+  assert.equal(explain('False False').reason, 'bios');
+  assert.equal(explain('True False').reason, 'feature');
+  assert.equal(explain('False True').reason, 'feature');
+});
+
+test('files that are not APKs are refused', async () => {
+  const dir = tempDir();
+  fs.writeFileSync(path.join(dir, 'a.apk'), 'not a zip');
+  fs.writeFileSync(path.join(dir, 'b.apk'), makeZip({ 'readme.txt': 'x' }));
+  fs.writeFileSync(path.join(dir, 'c.apk'), makeZip({ 'AndroidManifest.xml': 'garbage' }));
+  for (const f of ['a.apk', 'b.apk', 'c.apk']) await assert.rejects(readApk(path.join(dir, f)), { code: 'BAD_APK' });
+});
+
+// Set SAMPLE_APK to the ApiDemos APK from github.com/appium/android-apidemos.
+test('name, package and icon come from a real APK', { skip: !process.env.SAMPLE_APK }, async () => {
+  const info = await readApk(process.env.SAMPLE_APK);
+  assert.equal(info.pkg, 'io.appium.android.apis');
+  assert.equal(info.label, 'API Demos');
+  assert.match(info.icon, /^data:image\/png;base64,iVBOR/);
+});
+
+test('the app list follows the device and survives a restart', () => {
+  const file = path.join(tempDir(), 'library.json');
+  const lib = new Library(file);
+  lib.add({ pkg: 'a.b', label: 'أ' });
+  lib.add({ pkg: 'c.d', label: 'ج' });
+  lib.sync(['a.b', 'e.f']);
+  assert.deepEqual(new Library(file).apps.map((a) => a.label), ['أ', 'e.f']);
+});
+
+/** A device whose adb and emulator are small shell scripts. */
+function fakeDevice(emulator, adb) {
+  const paths = layout(tempDir(), 'linux');
+  for (const [file, body] of [[paths.emulator, emulator], [paths.adb, adb]]) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  return new Device(paths, { bootTimeout: 10000 });
+}
+const settings = { memory: 2048, cores: 1, screen: 'phone' };
+const posix = { skip: process.platform === 'win32' };
+const READY = 'case "$*" in *boot_completed*) echo 1; echo package:/x;;';
+
+test('closing the Android window returns the app to off', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} esac`);
+  await d.start(settings);
+  assert.equal(d.state, 'on');
+  const off = new Promise((r) => d.once('state', r));
+  d.child.kill();
+  assert.equal(await off, 'off');
+  await assert.rejects(d.install('/x.apk'), { code: 'OFF' });
+});
+
+test('an emulator that dies at once reports why', posix, async () => {
+  const d = fakeDevice('echo "A hardware CPU accelerator is required"; exit 1', 'exit 1');
+  await assert.rejects(d.start(settings), { code: 'ACCEL' });
+  assert.equal(d.state, 'off');
+});
+
+test('stopping during startup is quiet', posix, async () => {
+  const d = fakeDevice('exec sleep 60', 'exit 1');
+  const start = assert.rejects(d.start(settings), { code: 'CANCELLED', message: '' });
+  setTimeout(() => d.stop(), 300);
+  await start;
+  assert.equal(d.state, 'off');
+});
+
+test('an Arabic file name reaches adb as an ASCII path, and the copy is removed', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} *install*) echo "$*" > "$0.args"; echo Success;; esac`);
+  await d.start(settings);
+  const file = path.join(tempDir(), 'تطبيق جديد.apk');
+  fs.writeFileSync(file, 'x');
+  await d.install(file);
+  const args = fs.readFileSync(`${d.paths.adb}.args`, 'utf8').trim();
+  assert.match(args, /^[\x20-\x7e]+\.apk$/);
+  assert.equal(fs.existsSync(args.split(' ').pop()), false);
+  await d.stop();
+});
+
+test('package names cannot smuggle shell commands', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} esac`);
+  await d.start(settings);
+  await assert.rejects(d.launch('a.b; reboot'), { code: 'BAD_PACKAGE' });
+  d.child.kill();
+});

@@ -1,0 +1,61 @@
+{
+  "name": "apk-player",
+  "productName": "Android Player",
+  "version": "1.0.0",
+  "description": "Run Android APK files on Windows",
+  "author": "APK Player",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.apkplayer.desktop",
+    "productName": "Android Player",
+    "files": [
+      "src/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronLanguages": [
+      "ar",
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "مشغّل الأندرويد",
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "language": "1025",
+      "artifactName": "AndroidPlayer-Setup-${version}.exe"
+    },
+    "fileAssociations": [
+      {
+        "ext": "apk",
+        "name": "Android APK",
+        "description": "Android APK",
+        "role": "Viewer"
+      }
+    ],
+    "publish": null
+  }
+}

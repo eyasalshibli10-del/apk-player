@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { VERSIONS } = require('./versions');
 
 const isAscii = (s) => /^[\x20-\x7e]*$/.test(s);
 
@@ -28,12 +29,13 @@ function layout(root, platform = process.platform) {
     tmp: path.join(root, 'tmp'),
     emulator: path.join(sdk, 'emulator', `emulator${exe}`),
     adb: path.join(sdk, 'platform-tools', `adb${exe}`),
-    image: path.join(sdk, 'system-images', 'android-34', 'google_apis', 'x86_64'),
     installed: path.join(root, 'installed.json'),
     settings: path.join(root, 'settings.json'),
-    library: path.join(root, 'library.json'),
     log: path.join(root, 'emulator.log'),
   };
 }
 
-module.exports = { chooseDataRoot, layout, isAscii };
+const imageDir = (paths, version) => path.join(paths.sdk, 'system-images', VERSIONS[version].api, 'google_apis', 'x86_64');
+const libraryFile = (paths, version) => path.join(paths.root, VERSIONS[version].library);
+
+module.exports = { imageDir, libraryFile, chooseDataRoot, layout, isAscii };

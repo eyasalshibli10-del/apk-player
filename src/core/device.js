@@ -6,7 +6,8 @@ const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { spawn, execFile } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
-const { AVD_NAME, writeAvd } = require('./avd');
+const { writeAvd } = require('./avd');
+const { VERSIONS, DEFAULT_VERSION } = require('./versions');
 const { UserError, installError } = require('./errors');
 const { PACKAGE } = require('./apk');
 
@@ -51,12 +52,13 @@ async function findPort() {
 
 /** The one virtual device. Emits 'state' with 'off' | 'starting' | 'on' | 'stopping'. */
 class Device extends EventEmitter {
-  constructor(paths, { extraArgs = [], bootTimeout = 6 * 60 * 1000 } = {}) {
+  constructor(paths, { extraArgs = [], bootTimeout = 10 * 60 * 1000 } = {}) {
     super();
     this.paths = paths;
     this.env = deviceEnv(paths);
     this.extraArgs = extraArgs;
     this.bootTimeout = bootTimeout;
+    this.version = DEFAULT_VERSION;
     this.state = 'off';
     this.child = null;
     this.starting = null;
@@ -77,19 +79,20 @@ class Device extends EventEmitter {
   }
 
   /** Start (or join a start in progress) and resolve once Android is ready. */
-  start(settings, { coldBoot = false } = {}) {
+  start(settings) {
     if (this.state === 'on') return Promise.resolve();
     if (this.state === 'stopping') return Promise.reject(new UserError('BUSY', 'الأندرويد قيد الإيقاف. يمكن المحاولة بعد لحظات.'));
-    this.starting ||= this.boot(settings, coldBoot).finally(() => { this.starting = null; });
+    this.starting ||= this.boot(settings).finally(() => { this.starting = null; });
     return this.starting;
   }
 
-  async boot(settings, coldBoot) {
+  async boot(settings) {
     this.cancelled = false;
     this.setState('starting');
     try {
       for (const dir of [this.paths.home, this.paths.tmp]) fs.mkdirSync(dir, { recursive: true });
-      writeAvd(this.paths, settings);
+      this.version = settings.version;
+      const coldBoot = writeAvd(this.paths, settings);
       const port = await findPort();
       this.serial = `emulator-${port}`;
       // stdio is ignored so the background server never keeps a pipe of ours open.
@@ -99,7 +102,7 @@ class Device extends EventEmitter {
         server.once('exit', resolve);
       });
       const log = fs.openSync(this.paths.log, 'w');
-      const args = ['-avd', AVD_NAME, '-port', String(port), '-gpu', 'auto', '-no-boot-anim', '-no-metrics',
+      const args = ['-avd', VERSIONS[settings.version].avd, '-port', String(port), '-gpu', 'auto', '-no-boot-anim', '-no-metrics',
         ...(coldBoot ? ['-no-snapshot-load'] : []), ...this.extraArgs];
       const child = spawn(this.paths.emulator, args, { env: this.env, cwd: path.dirname(this.paths.emulator), stdio: ['ignore', log, log], windowsHide: true });
       fs.closeSync(log);
@@ -178,7 +181,7 @@ class Device extends EventEmitter {
     try {
       await fs.promises.copyFile(file, copy);
       const res = await this.adb(['install', '-r', '--bypass-low-target-sdk-block', copy], { timeout: 15 * 60 * 1000 });
-      if (!/^Success/m.test(res.output)) throw installError(res.output);
+      if (!/^Success/m.test(res.output)) throw installError(res.output, this.version);
     } finally {
       await fs.promises.rm(copy, { force: true });
     }

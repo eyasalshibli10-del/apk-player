@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, ipcMain, net, shell } = require('electron');
-const { chooseDataRoot, layout } = require('./core/paths');
+const { chooseDataRoot, layout, libraryFile } = require('./core/paths');
 const { fetchCatalog } = require('./core/catalog');
 const { isInstalled, runSetup } = require('./core/setup');
 const { readApk } = require('./core/apk');
@@ -12,6 +12,7 @@ const { Library } = require('./core/library');
 const { checkAccel, enableFeature } = require('./core/accel');
 const { defaultSettings, cleanSettings } = require('./core/avd');
 const { readJson, writeJson } = require('./core/store');
+const { VERSIONS } = require('./core/versions');
 const { UserError } = require('./core/errors');
 
 const paths = layout(chooseDataRoot({ platform: process.platform, env: process.env, home: os.homedir() }));
@@ -22,19 +23,19 @@ let win = null;
 let catalog = null;
 let setupAbort = null;
 let installed = false;
-let settingsChanged = false;
 let quitting = false;
 let busy = null; // text shown while an app is being installed, opened or removed
 let queue = Promise.resolve();
 const pendingFiles = [];
 
 const device = new Device(paths, { extraArgs: (process.env.APK_PLAYER_EMULATOR_ARGS || '').split(' ').filter(Boolean) });
-const library = new Library(paths.library);
 const settings = () => cleanSettings(readJson(paths.settings, {}), defaults, os.cpus().length);
+let library = new Library(libraryFile(paths, settings().version));
 
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
 const snapshot = () => ({
   installed, setupRunning: Boolean(setupAbort), device: device.state, busy, apps: library.apps, settings: settings(), cores: os.cpus().length,
+  versions: Object.entries(VERSIONS).map(([id, v]) => ({ id, downloadGb: v.downloadGb, freeGb: v.freeGb, installed: isInstalled(paths, id) })),
 });
 const pushState = () => send('state', snapshot());
 
@@ -46,9 +47,7 @@ async function startDevice() {
     const accel = process.env.APK_PLAYER_SKIP_ACCEL ? { ok: true } : await checkAccel({ emulator: paths.emulator, env: deviceEnv(paths), platform: process.platform });
     if (!accel.ok) throw new UserError(`ACCEL_${accel.reason.toUpperCase()}`, accel.message);
   }
-  const coldBoot = settingsChanged;
-  await device.start(settings(), { coldBoot });
-  if (coldBoot) settingsChanged = false;
+  await device.start(settings());
   library.sync(await device.packages());
 }
 
@@ -90,8 +89,8 @@ const labelOf = (pkg) => library.apps.find((a) => a.pkg === pkg)?.label || pkg;
 const handlers = {
   state: () => snapshot(),
   license: async () => {
-    catalog = await fetchCatalog({ fetch, platform: process.platform });
-    return { text: catalog.license, bytes: catalog.packages.reduce((n, p) => n + p.size, 0) };
+    catalog = await fetchCatalog({ fetch, platform: process.platform, version: settings().version });
+    return { text: catalog.license };
   },
   // Only reachable from the button under the licence text.
   acceptAndInstall: async () => {
@@ -102,7 +101,7 @@ const handlers = {
     let last = 0;
     try {
       await runSetup({
-        paths, catalog, fetch, signal: setupAbort.signal,
+        paths, version: settings().version, catalog, fetch, signal: setupAbort.signal,
         onProgress: (p) => {
           const now = Date.now();
           if (now - last < 150) return;
@@ -148,10 +147,19 @@ const handlers = {
     });
     return true;
   },
-  saveSettings: (input) => {
-    const next = cleanSettings(input, defaults, os.cpus().length);
-    if (JSON.stringify(next) !== JSON.stringify(settings())) settingsChanged = true;
+  saveSettings: async (input) => {
+    const next = cleanSettings({ ...settings(), ...input }, defaults, os.cpus().length);
+    if (next.version !== settings().version) {
+      if (busy || setupAbort) throw new UserError('BUSY', 'توجد عملية جارية. يمكن تغيير الإصدار بعد انتهائها.');
+      await device.stop();
+    }
     writeJson(paths.settings, next);
+    if (next.version !== device.version || !installed) {
+      catalog = null;
+      library = new Library(libraryFile(paths, next.version));
+      device.version = next.version;
+      installed = isInstalled(paths, next.version);
+    }
     pushState();
   },
   checkAccel: () => checkAccel({ emulator: paths.emulator, env: deviceEnv(paths), platform: process.platform }),
@@ -232,7 +240,8 @@ if (!app.requestSingleInstanceLock()) {
     drainFiles();
   });
   app.whenReady().then(() => {
-    installed = isInstalled(paths);
+    device.version = settings().version;
+    installed = isInstalled(paths, device.version);
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

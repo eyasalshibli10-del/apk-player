@@ -20,9 +20,12 @@
 
 <main id="setup" hidden>
   <section id="setup-intro">
-    <h2>تجهيز الأندرويد لأول مرة</h2>
-    <p>يُنزَّل محاكي أندرويد 14 الرسمي من Google، بحجم 2 جيجابايت تقريبًا. يحتاج إلى 14 جيجابايت فارغة على القرص، ويحدث هذا مرة واحدة فقط.</p>
-    <button id="show-license" class="primary">متابعة</button>
+    <h2 id="intro-title"></h2>
+    <p id="intro-text"></p>
+    <div class="row">
+      <button id="show-license" class="primary">متابعة</button>
+      <button id="go-back" class="secondary" hidden></button>
+    </div>
   </section>
   <section id="setup-license" hidden>
     <h2>رخصة Google</h2>
@@ -59,6 +62,13 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>الإعدادات</h2>
+    <label>إصدار أندرويد
+      <select name="version">
+        <option value="14">أندرويد 14 (أخف)</option>
+        <option value="17">أندرويد 17 (أحدث وأثقل)</option>
+      </select>
+    </label>
+    <p class="muted">لكل إصدار تطبيقاته وبياناته. تغيير الإصدار يوقف الأندرويد إذا كان يعمل.</p>
     <label>الذاكرة
       <select name="memory">
         <option value="2048">2 جيجابايت</option>
@@ -76,7 +86,7 @@
         <option value="tablet">تابلت بالعرض (1920 × 1200)</option>
       </select>
     </label>
-    <p class="muted">تُطبَّق التغييرات عند تشغيل الأندرويد في المرة القادمة.</p>
+    <p class="muted">تُطبَّق بقية التغييرات عند تشغيل الأندرويد في المرة القادمة.</p>
     <div class="row">
       <button type="button" id="check-accel" class="secondary">فحص الجهاز</button>
       <button type="button" id="open-log" class="secondary">سجل المحاكي</button>

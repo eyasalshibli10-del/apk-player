@@ -69,7 +69,7 @@ test('catalog picks the stable Windows build and shows the licence', () => {
   const both = (n) => archive('linux', `${n}-linux.zip`) + archive('windows', `${n}-win.zip`);
   const repo = head + pkg('emulator', 'channel-2', both('dev')) + pkg('emulator', 'channel-0', both('emu')) + pkg('platform-tools', 'channel-0', both('pt'));
   const image = head + pkg('system-images;android-34;google_apis;x86_64', 'channel-0', archive('', 'img.zip'));
-  const c = parseCatalog(repo, image, 'win32');
+  const c = parseCatalog(repo, image, 'win32', '14');
   assert.equal(c.license, 'Terms & Conditions');
   assert.deepEqual(c.packages.map((p) => p.url), [
     'https://dl.google.com/android/repository/pt-win.zip',
@@ -86,19 +86,30 @@ test('setup installs everything, and a second run downloads nothing', async (t) 
   };
   let hits = 0;
   const url = await serve(t, (req, res) => { hits++; res.end(zips[req.url.slice(1)]); });
-  const make = (key, dest, strip) => ({ id: key, label: key, url: url + key, size: zips[key].length, sha1: sha1(zips[key]), dest, strip });
+  const make = (key, dest, strip, id = key) => ({ id, label: key, url: url + key, size: zips[key].length, sha1: sha1(zips[key]), dest, strip });
   const catalog = { packages: [
-    make('pt', ['platform-tools'], 'platform-tools/'), make('emu', ['emulator'], 'emulator/'),
-    make('img', ['system-images', 'android-34', 'google_apis', 'x86_64'], 'x86_64/'),
+    make('pt', ['platform-tools'], 'platform-tools/', 'platform-tools'), make('emu', ['emulator'], 'emulator/', 'emulator'),
+    make('img', ['system-images', 'android-34', 'google_apis', 'x86_64'], 'x86_64/', 'system-images;android-34;google_apis;x86_64'),
   ] };
   const paths = layout(tempDir(), 'linux');
-  assert.equal(isInstalled(paths), false);
-  await runSetup({ paths, catalog, fetch, freeBytes: 1e12 });
-  assert.equal(isInstalled(paths), true);
-  await runSetup({ paths, catalog, fetch, freeBytes: 1e12 });
+  assert.equal(isInstalled(paths, '14'), false);
+  await runSetup({ paths, version: '14', catalog, fetch, freeBytes: 1e12 });
+  assert.equal(isInstalled(paths, '14'), true);
+  assert.equal(isInstalled(paths, '17'), false);
+  await runSetup({ paths, version: '14', catalog, fetch, freeBytes: 1e12 });
   assert.equal(hits, 3);
+
+  // Adding Android 17 downloads only its image, even when Google has a newer emulator.
+  const added = { packages: [
+    { ...catalog.packages[0], sha1: 'newer' }, { ...catalog.packages[1], sha1: 'newer' },
+    make('img', ['system-images', 'android-37.2', 'google_apis', 'x86_64'], 'x86_64/', 'system-images;android-37.2;google_apis;x86_64'),
+  ] };
+  await runSetup({ paths, version: '17', catalog: added, fetch, freeBytes: 1e12 });
+  assert.equal(hits, 4);
+  assert.equal(isInstalled(paths, '17'), true);
+  assert.equal(isInstalled(paths, '14'), true);
 });
 
 test('setup stops early when the disk is too small', async () => {
-  await assert.rejects(runSetup({ paths: layout(tempDir()), catalog: { packages: [] }, fetch, freeBytes: 1e9 }), { code: 'DISK' });
+  await assert.rejects(runSetup({ paths: layout(tempDir()), version: '17', catalog: { packages: [{ id: 'x', sha1: 'x', size: 1, dest: ['x'] }] }, fetch, freeBytes: 15e9 }), { code: 'DISK' });
 });

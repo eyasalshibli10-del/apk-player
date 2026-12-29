@@ -10,9 +10,9 @@ class UserError extends Error {
 }
 
 const INSTALL_ERRORS = [
-  ['INSTALL_FAILED_NO_MATCHING_ABIS', 'هذا التطبيق مبني لمعالجات قديمة (32 بت) لا يدعمها أندرويد 14. يلزم إصدار 64 بت من التطبيق.'],
-  ['INSTALL_FAILED_OLDER_SDK', 'هذا التطبيق يحتاج إصدار أندرويد أحدث من 14.'],
-  ['INSTALL_FAILED_DEPRECATED_SDK_VERSION', 'هذا التطبيق قديم جدًا ولا يقبله أندرويد 14.'],
+  ['INSTALL_FAILED_NO_MATCHING_ABIS', 'هذا التطبيق مبني لمعالجات قديمة (32 بت) لا يدعمها أندرويد {v}. يلزم إصدار 64 بت من التطبيق.'],
+  ['INSTALL_FAILED_OLDER_SDK', 'هذا التطبيق يحتاج إصدار أندرويد أحدث من {v}.'],
+  ['INSTALL_FAILED_DEPRECATED_SDK_VERSION', 'هذا التطبيق قديم جدًا ولا يقبله أندرويد {v}.'],
   ['INSTALL_FAILED_UPDATE_INCOMPATIBLE', 'توجد نسخة مثبتة من هذا التطبيق بتوقيع مختلف. يلزم حذفها أولًا، وسيحذف ذلك بياناتها.'],
   ['INSTALL_FAILED_VERSION_DOWNGRADE', 'النسخة المثبتة أحدث من هذا الملف. يلزم حذفها أولًا لتثبيت النسخة الأقدم.'],
   ['INSTALL_FAILED_INSUFFICIENT_STORAGE', 'مساحة الأندرويد ممتلئة. حذف بعض التطبيقات يوفّر مساحة.'],
@@ -23,9 +23,13 @@ const INSTALL_ERRORS = [
   ['INSTALL_FAILED_INVALID_APK', 'ملف APK تالف أو غير صالح.'],
 ];
 
-function installError(output) {
+function installError(output, version) {
   for (const [code, message] of INSTALL_ERRORS) {
-    if (output.includes(code)) return new UserError(code, message);
+    if (!output.includes(code)) continue;
+    let text = message.replace('{v}', version);
+    if (version === '14' && code === 'INSTALL_FAILED_OLDER_SDK') text += ' يمكن تجربة أندرويد 17 من الإعدادات.';
+    if (version === '17' && code === 'INSTALL_FAILED_DEPRECATED_SDK_VERSION') text += ' يمكن تجربة أندرويد 14 من الإعدادات.';
+    return new UserError(code, text);
   }
   const code = (output.match(/INSTALL_[A-Z_]+/) || [])[0];
   return new UserError(code || 'INSTALL_FAILED', `تعذّر تثبيت التطبيق.${code ? ` رمز الخطأ: ${code}` : ''}`);

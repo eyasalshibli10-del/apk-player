@@ -1,11 +1,12 @@
 'use strict';
 const { UserError } = require('./errors');
+const { VERSIONS } = require('./versions');
 
 const BASE = 'https://dl.google.com/android/repository/';
 const REPO_URL = `${BASE}repository2-3.xml`;
 const IMAGE_BASE = `${BASE}sys-img/google_apis/`;
 const IMAGE_URL = `${IMAGE_BASE}sys-img2-3.xml`;
-const IMAGE_PATH = 'system-images;android-34;google_apis;x86_64';
+const imageId = (version) => `system-images;${VERSIONS[version].api};google_apis;x86_64`;
 const LICENSE_ID = 'android-sdk-license';
 
 const unescapeXml = (s) => s
@@ -34,7 +35,7 @@ function findPackage(xml, id, hostOs, base) {
   throw new UserError('CATALOG', `لم يُعثر على المكوّن ${id} في خوادم Google.`);
 }
 
-function parseCatalog(repoXml, imageXml, platform) {
+function parseCatalog(repoXml, imageXml, platform, version) {
   const hostOs = platform === 'win32' ? 'windows' : 'linux';
   const license = repoXml.match(new RegExp(`<license id="${LICENSE_ID}"[^>]*>([\\s\\S]*?)</license>`));
   if (!license) throw new UserError('CATALOG', 'تعذّرت قراءة رخصة Google.');
@@ -43,12 +44,12 @@ function parseCatalog(repoXml, imageXml, platform) {
     packages: [
       { ...findPackage(repoXml, 'platform-tools', hostOs, BASE), label: 'أدوات الاتصال', dest: ['platform-tools'], strip: 'platform-tools/' },
       { ...findPackage(repoXml, 'emulator', hostOs, BASE), label: 'المحاكي', dest: ['emulator'], strip: 'emulator/' },
-      { ...findPackage(imageXml, IMAGE_PATH, hostOs, IMAGE_BASE), label: 'نظام أندرويد 14', dest: ['system-images', 'android-34', 'google_apis', 'x86_64'], strip: 'x86_64/' },
+      { ...findPackage(imageXml, imageId(version), hostOs, IMAGE_BASE), label: `نظام أندرويد ${version}`, dest: ['system-images', VERSIONS[version].api, 'google_apis', 'x86_64'], strip: 'x86_64/' },
     ],
   };
 }
 
-async function fetchCatalog({ fetch, platform }) {
+async function fetchCatalog({ fetch, platform, version }) {
   const get = async (url) => {
     let res;
     try {
@@ -60,7 +61,7 @@ async function fetchCatalog({ fetch, platform }) {
     return res.text();
   };
   const [repo, image] = await Promise.all([get(REPO_URL), get(IMAGE_URL)]);
-  return parseCatalog(repo, image, platform);
+  return parseCatalog(repo, image, platform, version);
 }
 
-module.exports = { fetchCatalog, parseCatalog };
+module.exports = { imageId, fetchCatalog, parseCatalog };

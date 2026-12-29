@@ -20,22 +20,30 @@ test('an Arabic Windows user name still gets an ASCII data folder', () => {
 
 test('bad settings fall back to safe values', () => {
   const d = defaultSettings({ totalMem: 8 * 1024 ** 3, cpus: 8 });
-  assert.deepEqual(d, { memory: 3072, cores: 4, screen: 'phone' });
-  assert.deepEqual(cleanSettings({ memory: 1, cores: 99, screen: 'constructor' }, d, 8), { memory: 3072, cores: 8, screen: 'phone' });
-  assert.deepEqual(cleanSettings({ memory: '4096', cores: '2', screen: 'tablet' }, d, 8), { memory: 4096, cores: 2, screen: 'tablet' });
+  assert.deepEqual(d, { memory: 3072, cores: 4, screen: 'phone', version: '14' });
+  assert.deepEqual(cleanSettings({ memory: 1, cores: 99, screen: 'constructor', version: '99' }, d, 8), { memory: 3072, cores: 8, screen: 'phone', version: '14' });
+  assert.deepEqual(cleanSettings({ memory: '4096', cores: '2', screen: 'tablet', version: '17' }, d, 8), { memory: 4096, cores: 2, screen: 'tablet', version: '17' });
 });
 
 test('the virtual device file follows the settings', () => {
   const paths = layout(tempDir());
-  writeAvd(paths, { memory: 4096, cores: 2, screen: 'tablet' });
+  const wanted = { memory: 4096, cores: 2, screen: 'tablet', version: '14' };
+  assert.equal(writeAvd(paths, wanted), false);
   const ini = fs.readFileSync(path.join(paths.avdHome, 'player.avd/config.ini'), 'utf8');
   assert.match(ini, /^hw\.ramSize=4096M$/m);
   assert.match(ini, /^hw\.initialOrientation=landscape$/m);
+  assert.equal(writeAvd(paths, wanted), false);
+  assert.equal(writeAvd(paths, { ...wanted, screen: 'phone' }), true, 'a changed screen needs a cold boot');
+  writeAvd(paths, { ...wanted, version: '17' });
+  assert.match(fs.readFileSync(path.join(paths.avdHome, 'player17.avd/config.ini'), 'utf8'), /android-37\.2/);
+  assert.match(fs.readFileSync(path.join(paths.avdHome, 'player.avd/config.ini'), 'utf8'), /android-34/);
 });
 
 test('install failures are explained', () => {
-  assert.equal(installError('Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]').code, 'INSTALL_FAILED_NO_MATCHING_ABIS');
-  assert.match(installError('Failure [INSTALL_FAILED_SOMETHING_NEW]').message, /INSTALL_FAILED_SOMETHING_NEW/);
+  assert.equal(installError('Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]', '14').code, 'INSTALL_FAILED_NO_MATCHING_ABIS');
+  assert.match(installError('Failure [INSTALL_FAILED_SOMETHING_NEW]', '14').message, /INSTALL_FAILED_SOMETHING_NEW/);
+  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '14').message, /أحدث من 14.*أندرويد 17/);
+  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '17').message, /أحدث من 17\.$/);
 });
 
 test('BIOS and Windows feature problems are told apart', () => {
@@ -78,7 +86,7 @@ function fakeDevice(emulator, adb) {
   }
   return new Device(paths, { bootTimeout: 10000 });
 }
-const settings = { memory: 2048, cores: 1, screen: 'phone' };
+const settings = { memory: 2048, cores: 1, screen: 'phone', version: '14' };
 const posix = { skip: process.platform === 'win32' };
 const READY = 'case "$*" in *boot_completed*) echo 1; echo package:/x;;';
 

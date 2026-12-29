@@ -31,10 +31,11 @@ function render() {
   $('controls').hidden = !ready;
   const status = $('status');
   status.hidden = !ready;
-  status.textContent = STATUS[state.device];
+  status.textContent = `أندرويد ${state.settings.version}: ${STATUS[state.device]}`;
   status.className = `status ${state.device === 'on' ? 'on' : state.device === 'off' ? '' : 'busy'}`;
 
   if (!ready) {
+    renderIntro();
     const step = state.setupRunning ? 'progress' : setupStep;
     for (const s of ['intro', 'license', 'progress']) $(`setup-${s}`).hidden = s !== step;
     return;
@@ -46,6 +47,20 @@ function render() {
   $('busy').textContent = state.busy ? `${state.busy}…` : state.device === 'starting' ? 'أول تشغيل قد يستغرق عدة دقائق.' : '';
   $('empty').hidden = state.apps.length > 0;
   $('apps').replaceChildren(...state.apps.map((app) => appRow(app, locked)));
+}
+
+function renderIntro() {
+  const current = state.versions.find((v) => v.id === state.settings.version);
+  const other = state.versions.find((v) => v.installed);
+  // The emulator itself is another 0.45 GB, needed only the first time.
+  const size = (current.downloadGb + (other ? 0 : 0.45)).toFixed(1);
+  $('intro-title').textContent = `تجهيز أندرويد ${current.id}`;
+  $('intro-text').textContent = `يُنزَّل أندرويد ${current.id} الرسمي من Google، بحجم ${size} جيجابايت تقريبًا. يحتاج إلى ${current.freeGb} جيجابايت فارغة على القرص، ويحدث هذا مرة واحدة فقط.`;
+  $('go-back').hidden = !other;
+  if (other) {
+    $('go-back').textContent = `الرجوع إلى أندرويد ${other.id}`;
+    $('go-back').onclick = () => { hideNotice(); setupStep = 'intro'; call('saveSettings', { version: other.id }); };
+  }
 }
 
 function appRow(app, locked) {
@@ -130,13 +145,16 @@ addEventListener('drop', (e) => {
 const form = $('settings').querySelector('form');
 $('open-settings').onclick = () => {
   form.elements.cores.replaceChildren(...Array.from({ length: Math.min(state.cores, 8) }, (_, i) => new Option(i + 1, i + 1)));
-  for (const key of ['memory', 'cores', 'screen']) form.elements[key].value = state.settings[key];
+  for (const key of ['version', 'memory', 'cores', 'screen']) form.elements[key].value = state.settings[key];
   $('accel-result').textContent = '';
   $('settings').returnValue = 'cancel';
   $('settings').showModal();
 };
 $('settings').onclose = () => {
-  if ($('settings').returnValue === 'save') call('saveSettings', Object.fromEntries(new FormData(form)));
+  if ($('settings').returnValue !== 'save') return;
+  hideNotice();
+  setupStep = 'intro';
+  call('saveSettings', Object.fromEntries(new FormData(form)));
 };
 $('check-accel').onclick = async () => {
   $('accel-result').textContent = 'جارٍ الفحص…';

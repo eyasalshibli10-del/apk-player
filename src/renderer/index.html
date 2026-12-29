@@ -62,13 +62,11 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>الإعدادات</h2>
-    <label>إصدار أندرويد
-      <select name="version">
-        <option value="14">أندرويد 14 (أخف)</option>
-        <option value="17">أندرويد 17 (أحدث وأثقل)</option>
-      </select>
+    <label>الجهاز
+      <select name="version"></select>
     </label>
-    <p class="muted">لكل إصدار تطبيقاته وبياناته. تغيير الإصدار يوقف الأندرويد إذا كان يعمل.</p>
+    <p class="muted">لكل جهاز تطبيقاته وبياناته. تغيير الجهاز يوقف الأندرويد إذا كان يعمل.</p>
+    <p id="galaxy-note" class="muted" hidden>أندرويد الأصلي من Google بإصدار هذا الجوال ومقاس شاشته، وليس نظام سامسونج.</p>
     <label>الذاكرة
       <select name="memory">
         <option value="2048">2 جيجابايت</option>

@@ -1,6 +1,9 @@
 'use strict';
 const { readJson, writeJson } = require('./store');
 
+// Demo apps that ship inside Google's old images.
+const BUNDLED = /^com\.(android|example\.android)\./;
+
 /** The saved list of installed apps, so it shows even while Android is off. */
 class Library {
   constructor(file) {
@@ -25,7 +28,7 @@ class Library {
   /** Match what is really on the device, including apps added or removed inside Android. */
   sync(packages) {
     const known = new Set(this.apps.map((a) => a.pkg));
-    const added = packages.filter((p) => !known.has(p)).map((pkg) => ({ pkg, label: pkg, version: '', icon: null }));
+    const added = packages.filter((p) => !known.has(p) && !BUNDLED.test(p)).map((pkg) => ({ pkg, label: pkg, version: '', icon: null }));
     this.save([...this.apps.filter((a) => packages.includes(a.pkg)), ...added]);
   }
 }

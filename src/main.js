@@ -35,7 +35,9 @@ let library = new Library(libraryFile(paths, settings().version));
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
 const snapshot = () => ({
   installed, setupRunning: Boolean(setupAbort), device: device.state, busy, apps: library.apps, settings: settings(), cores: os.cpus().length,
-  versions: Object.entries(VERSIONS).map(([id, v]) => ({ id, downloadGb: v.downloadGb, freeGb: v.freeGb, installed: isInstalled(paths, id) })),
+  versions: Object.entries(VERSIONS).map(([id, v]) => ({
+    id, title: v.title, note: v.note, galaxy: Boolean(v.galaxy), downloadGb: v.downloadGb, freeGb: v.freeGb, installed: isInstalled(paths, id),
+  })),
 });
 const pushState = () => send('state', snapshot());
 

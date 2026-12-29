@@ -10,7 +10,8 @@ class UserError extends Error {
 }
 
 const INSTALL_ERRORS = [
-  ['INSTALL_FAILED_NO_MATCHING_ABIS', 'هذا التطبيق مبني لمعالجات قديمة (32 بت) لا يدعمها أندرويد {v}. يلزم إصدار 64 بت من التطبيق.'],
+  ['INSTALL_FAILED_NO_MATCHING_ABIS', 'هذا التطبيق مبني لنوع معالج لا يدعمه هذا الجهاز الافتراضي.'],
+  ['INSTALL_FAILED_CPU_ABI_INCOMPATIBLE', 'هذا التطبيق مبني لنوع معالج لا يدعمه هذا الجهاز الافتراضي.'],
   ['INSTALL_FAILED_OLDER_SDK', 'هذا التطبيق يحتاج إصدار أندرويد أحدث من {v}.'],
   ['INSTALL_FAILED_DEPRECATED_SDK_VERSION', 'هذا التطبيق قديم جدًا ولا يقبله أندرويد {v}.'],
   ['INSTALL_FAILED_UPDATE_INCOMPATIBLE', 'توجد نسخة مثبتة من هذا التطبيق بتوقيع مختلف. يلزم حذفها أولًا، وسيحذف ذلك بياناتها.'],
@@ -23,11 +24,13 @@ const INSTALL_ERRORS = [
   ['INSTALL_FAILED_INVALID_APK', 'ملف APK تالف أو غير صالح.'],
 ];
 
-function installError(output, version) {
+/** `android` is the release number shown to people; `version` is the key in VERSIONS. */
+function installError(output, android, version) {
   for (const [code, message] of INSTALL_ERRORS) {
     if (!output.includes(code)) continue;
-    let text = message.replace('{v}', version);
-    if (version === '14' && code === 'INSTALL_FAILED_OLDER_SDK') text += ' يمكن تجربة أندرويد 17 من الإعدادات.';
+    let text = message.replace('{v}', android);
+    if (/ABI/.test(code)) text += version === 's8' ? ' يمكن تجربة أندرويد 14 من الإعدادات.' : ' يمكن تجربة Galaxy S8 من الإعدادات، فهو يشغّل تطبيقات ARM القديمة (32 بت).';
+    if (version !== '17' && code === 'INSTALL_FAILED_OLDER_SDK') text += ` يمكن تجربة أندرويد ${version === '14' ? 17 : 14} من الإعدادات.`;
     if (version === '17' && code === 'INSTALL_FAILED_DEPRECATED_SDK_VERSION') text += ' يمكن تجربة أندرويد 14 من الإعدادات.';
     return new UserError(code, text);
   }

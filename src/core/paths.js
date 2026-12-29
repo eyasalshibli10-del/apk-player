@@ -35,7 +35,7 @@ function layout(root, platform = process.platform) {
   };
 }
 
-const imageDir = (paths, version) => path.join(paths.sdk, 'system-images', VERSIONS[version].api, 'google_apis', 'x86_64');
+const imageDir = (paths, version) => path.join(paths.sdk, 'system-images', VERSIONS[version].api, 'google_apis', VERSIONS[version].arch);
 const libraryFile = (paths, version) => path.join(paths.root, VERSIONS[version].library);
 
 module.exports = { imageDir, libraryFile, chooseDataRoot, layout, isAscii };

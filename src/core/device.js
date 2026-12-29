@@ -170,6 +170,10 @@ class Device extends EventEmitter {
     });
   }
 
+  get sdk() {
+    return VERSIONS[this.version].sdk;
+  }
+
   requireOn() {
     if (this.state !== 'on') throw new UserError('OFF', 'الأندرويد متوقف.');
   }
@@ -180,20 +184,37 @@ class Device extends EventEmitter {
     const copy = path.join(this.paths.tmp, `${randomUUID()}.apk`);
     try {
       await fs.promises.copyFile(file, copy);
-      const res = await this.adb(['install', '-r', '--bypass-low-target-sdk-block', copy], { timeout: 15 * 60 * 1000 });
-      if (!/^Success/m.test(res.output)) throw installError(res.output, this.version);
+      const res = await this.adb(['install', '-r', ...(this.sdk >= 34 ? ['--bypass-low-target-sdk-block'] : []), copy], { timeout: 15 * 60 * 1000 });
+      if (!/^Success/m.test(res.output)) throw installError(res.output, VERSIONS[this.version].android, this.version);
     } finally {
       await fs.promises.rm(copy, { force: true });
     }
   }
 
+  /** Old releases start on the lock screen, which would hide the app being opened. */
+  async unlock() {
+    if (this.sdk >= 23) {
+      await this.adb(['shell', 'wm dismiss-keyguard']);
+      return;
+    }
+    const windows = await this.adb(['shell', 'dumpsys window']);
+    if (/mCurrentFocus=.*(Keyguard|StatusBar)/.test(windows.output)) await this.adb(['shell', 'input keyevent 82']);
+  }
+
   async launch(pkg) {
     this.requireOn();
     assertPackage(pkg);
+    await this.unlock();
+    const noScreen = () => new UserError('NO_LAUNCHER', 'هذا التطبيق مثبت، لكن ليس له شاشة تُفتح (قد يكون إضافة أو خدمة).');
+    if (this.sdk < 24) { // these releases have no "cmd package"
+      const opened = await this.adb(['shell', `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`], { timeout: 60000 });
+      if (!/Events injected: 1/.test(opened.output)) throw noScreen();
+      return;
+    }
     const found = await this.adb(['shell', `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${pkg}`]);
     const component = found.output.trim().split(/\s+/).pop();
     if (!component.startsWith(`${pkg}/`) || !/^[\w.$/]+$/.test(component)) {
-      throw new UserError('NO_LAUNCHER', 'هذا التطبيق مثبت، لكن ليس له شاشة تُفتح (قد يكون إضافة أو خدمة).');
+      throw noScreen();
     }
     const res = await this.adb(['shell', `am start -n '${component}'`], { timeout: 60000 });
     if (!res.ok || /^Error/m.test(res.output)) throw new UserError('LAUNCH', 'تعذّر فتح التطبيق.');
@@ -209,8 +230,12 @@ class Device extends EventEmitter {
   /** Packages the person installed. Throws rather than returning an empty list on failure. */
   async packages() {
     this.requireOn();
-    const res = await this.adb(['shell', 'pm list packages -3']);
-    if (!res.ok) throw new UserError('ADB', 'انقطع الاتصال بالأندرويد.');
+    // Android 2.3 has no "-3", so there the install path tells installed apps apart.
+    const old = this.sdk < 16;
+    const res = await this.adb(['shell', `pm list packages ${old ? '-f' : '-3'}`]);
+    // Old releases report success even for a failed command, so check the text too.
+    if (!res.ok || /^Error/m.test(res.output)) throw new UserError('ADB', 'انقطع الاتصال بالأندرويد.');
+    if (old) return [...res.output.matchAll(/^package:\/data\/[^=\s]+=(\S+)/gm)].map((m) => m[1]);
     return [...res.output.matchAll(/^package:(\S+)/gm)].map((m) => m[1]);
   }
 }

@@ -31,21 +31,23 @@ function cleanSettings(input, defaults, cpus) {
  * Returns true when an existing device changed, so its saved state no longer fits.
  */
 function writeAvd(paths, settings) {
-  const { api, avd } = VERSIONS[settings.version];
+  const version = VERSIONS[settings.version];
+  const { api, arch, avd, sdk } = version;
   const dir = path.join(paths.avdHome, `${avd}.avd`);
-  const screen = SCREENS[settings.screen];
+  const screen = version.screen || SCREENS[settings.screen];
+  const memory = Math.min(settings.memory, version.maxMemory || Infinity);
   fs.mkdirSync(dir, { recursive: true });
   const config = {
     'AvdId': avd,
-    'avd.ini.displayname': `Android ${settings.version}`,
+    'avd.ini.displayname': version.galaxy ? `${version.title} size` : `Android ${version.android}`,
     'avd.ini.encoding': 'UTF-8',
     'PlayStore.enabled': 'no',
-    'abi.type': 'x86_64',
-    'hw.cpu.arch': 'x86_64',
+    'abi.type': arch,
+    'hw.cpu.arch': arch,
     'hw.cpu.ncore': settings.cores,
-    'hw.ramSize': `${settings.memory}M`,
-    'vm.heapSize': '512M',
-    'disk.dataPartition.size': '8G',
+    'hw.ramSize': `${memory}M`,
+    'vm.heapSize': sdk < 21 ? '128M' : '512M',
+    'disk.dataPartition.size': sdk < 21 ? '2G' : '8G',
     'hw.lcd.width': screen.width,
     'hw.lcd.height': screen.height,
     'hw.lcd.density': screen.density,
@@ -61,7 +63,7 @@ function writeAvd(paths, settings) {
     'hw.sdCard': 'no',
     'showDeviceFrame': 'no',
     'fastboot.forceColdBoot': 'no',
-    'image.sysdir.1': `system-images/${api}/google_apis/x86_64/`,
+    'image.sysdir.1': `system-images/${api}/google_apis/${arch}/`,
     'tag.id': 'google_apis',
     'tag.display': 'Google APIs',
     'target': api,

@@ -40,10 +40,19 @@ test('the virtual device file follows the settings', () => {
 });
 
 test('install failures are explained', () => {
-  assert.equal(installError('Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]', '14').code, 'INSTALL_FAILED_NO_MATCHING_ABIS');
-  assert.match(installError('Failure [INSTALL_FAILED_SOMETHING_NEW]', '14').message, /INSTALL_FAILED_SOMETHING_NEW/);
-  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '14').message, /أحدث من 14.*أندرويد 17/);
-  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '17').message, /أحدث من 17\.$/);
+  assert.equal(installError('Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]', '14', '14').code, 'INSTALL_FAILED_NO_MATCHING_ABIS');
+  assert.match(installError('Failure [INSTALL_FAILED_SOMETHING_NEW]', '14', '14').message, /INSTALL_FAILED_SOMETHING_NEW/);
+  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '14', '14').message, /أحدث من 14.*أندرويد 17/);
+  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '17', '17').message, /أحدث من 17\.$/);
+});
+
+test('Galaxy devices use their own Android, screen and memory limit', () => {
+  const paths = layout(tempDir());
+  writeAvd(paths, { memory: 4096, cores: 2, screen: 'tablet', version: 's1' });
+  const ini = fs.readFileSync(path.join(paths.avdHome, 'galaxy_s1.avd/config.ini'), 'utf8');
+  for (const line of ['hw.ramSize=512M', 'hw.lcd.width=480', 'hw.cpu.arch=x86', 'target=android-10']) assert.ok(ini.split('\n').includes(line), line);
+  assert.match(installError('INSTALL_FAILED_NO_MATCHING_ABIS', '14', '14').message, /Galaxy S8/);
+  assert.match(installError('INSTALL_FAILED_OLDER_SDK', '4.3', 's3').message, /أحدث من 4\.3.*أندرويد 14/);
 });
 
 test('BIOS and Windows feature problems are told apart', () => {
@@ -73,7 +82,7 @@ test('the app list follows the device and survives a restart', () => {
   const lib = new Library(file);
   lib.add({ pkg: 'a.b', label: 'أ' });
   lib.add({ pkg: 'c.d', label: 'ج' });
-  lib.sync(['a.b', 'e.f']);
+  lib.sync(['a.b', 'e.f', 'com.android.smoketest', 'com.example.android.apis']);
   assert.deepEqual(new Library(file).apps.map((a) => a.label), ['أ', 'e.f']);
 });
 
@@ -124,6 +133,35 @@ test('an Arabic file name reaches adb as an ASCII path, and the copy is removed'
   assert.match(args, /^[\x20-\x7e]+\.apk$/);
   assert.equal(fs.existsSync(args.split(' ').pop()), false);
   await d.stop();
+});
+
+test('old Android opens apps without "cmd package"', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} *"monkey -p a.b "*) echo "Events injected: 1";; *monkey*) echo "No activities found";; *install*) echo "$*" > "$0.args"; echo Success;; esac`);
+  await d.start({ ...settings, version: 's4' });
+  await d.launch('a.b');
+  await assert.rejects(d.launch('c.d'), { code: 'NO_LAUNCHER' });
+  const file = path.join(tempDir(), 'x.apk');
+  fs.writeFileSync(file, 'x');
+  await d.install(file);
+  assert.doesNotMatch(fs.readFileSync(`${d.paths.adb}.args`, 'utf8'), /bypass/);
+  d.child.kill();
+});
+
+test('Android 2.3 lists installed apps by their path', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} *"packages -3"*) echo "Error: Unknown option: -3";; *"packages -f"*) printf 'package:/system/app/A.apk=com.a.sys\\r\\npackage:/data/app/b-1.apk=com.b.mine\\r\\n';; esac`);
+  await d.start({ ...settings, version: 's1' });
+  assert.deepEqual(await d.packages(), ['com.b.mine']);
+  d.version = 's2';
+  await assert.rejects(d.packages(), { code: 'ADB' });
+  d.child.kill();
+});
+
+test('a locked old Android is unlocked first', posix, async () => {
+  const d = fakeDevice('exec sleep 60', `${READY} *"dumpsys window"*) echo 'mCurrentFocus=Window{1 u0 Keyguard}';; *"keyevent 82"*) touch "$0.unlocked";; *monkey*) echo 'Events injected: 1';; esac`);
+  await d.start({ ...settings, version: 's3' });
+  await d.launch('a.b');
+  assert.ok(fs.existsSync(`${d.paths.adb}.unlocked`));
+  d.child.kill();
 });
 
 test('package names cannot smuggle shell commands', posix, async () => {

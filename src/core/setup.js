@@ -34,7 +34,7 @@ async function runSetup({ paths, version, catalog, fetch, signal, onProgress = (
   const emulatorDone = missing.every((pkg) => pkg.id !== 'emulator') ? GB : 0;
   const needed = VERSIONS[version].freeGb * GB - partial - emulatorDone;
   if (missing.length && free < needed) {
-    throw new UserError('DISK', `المساحة المتاحة ${(free / GB).toFixed(1)} جيجابايت، والمطلوب ${Math.ceil(needed / GB)} جيجابايت على الأقل لأندرويد ${version}.`);
+    throw new UserError('DISK', `المساحة المتاحة ${(free / GB).toFixed(1)} جيجابايت، والمطلوب ${Math.ceil(needed / GB)} جيجابايت على الأقل لتجهيز ${VERSIONS[version].title}.`);
   }
   const total = missing.reduce((n, pkg) => n + pkg.size, 0);
   let before = 0;

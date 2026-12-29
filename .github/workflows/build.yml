@@ -1,0 +1,48 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+
+      - name: Install, open and check the app
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/AndroidPlayer-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Android Player.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The app was not installed' }
+          $class = (Get-ItemProperty 'HKCU:\Software\Classes\.apk').'(default)'
+          $command = (Get-ItemProperty "HKCU:\Software\Classes\$class\shell\open\command").'(default)'
+          Write-Host "APK files open with: $command"
+          if ($command -notlike '*Android Player.exe*') { throw 'APK files are not linked to the app' }
+          Start-Process $exe.FullName
+          Start-Sleep -Seconds 15
+          $window = Get-Process 'Android Player' -ErrorAction SilentlyContinue | Where-Object MainWindowTitle
+          if (-not $window) { throw 'The app window did not open' }
+          Write-Host "Window: $($window.MainWindowTitle)"
+          Stop-Process -Name 'Android Player' -Force
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AndroidPlayer-Setup
+          path: dist/AndroidPlayer-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0

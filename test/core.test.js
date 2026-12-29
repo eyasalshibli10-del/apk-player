@@ -204,6 +204,13 @@ test('old Android switches its own home off, and back on before ours is removed'
   assert.ok(back.calls.indexOf('shell pm enable com.android.launcher') < back.calls.indexOf('uninstall apkplayer.home'));
 });
 
+test('Android has its own home while ours is replaced by a newer one', async () => {
+  const d = recorder(10, [[/pm list packages/, 'package:com.android.launcher'], [/dumpsys package/, 'Package [apkplayer.home] (1):\n versionCode=1'], [/install -r/, 'Success']]);
+  assert.equal(await applyHome(d, 'ours'), true);
+  const at = (text) => d.calls.findIndex((c) => c.includes(text));
+  assert.ok(at('pm enable com.android.launcher') < at('install -r') && at('install -r') < at('pm disable com.android.launcher'));
+});
+
 test('a home screen that cannot be installed leaves the original in place', async () => {
   const d = recorder(18, [[/install -r/, 'Failure [X]']]);
   assert.equal(await applyHome(d, 'ours'), false);

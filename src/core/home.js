@@ -63,9 +63,12 @@ async function applyHome(device, choice) {
   const on = choice !== 'stock';
   const current = await installedVersion(device);
   if (!on && !current) return false;
-  if (on && current !== VERSION_CODE && !await install(device)) return false; // Android's own home stays
-
   const stock = canChoose(device) ? [] : await stockHomes(device);
+  if (on && current !== VERSION_CODE) {
+    // Android 2.3 crashes if it reopens a home screen that is being replaced, so give it another one.
+    if (current) for (const pkg of stock) await device.adb(['shell', `pm enable ${pkg}`]);
+    if (!await install(device)) return false; // Android's own home stays
+  }
   if (on) {
     if (canChoose(device)) await device.adb(['shell', `cmd package set-home-activity ${ACTIVITY}`]);
     for (const pkg of stock) await device.adb(['shell', `pm disable ${pkg}`]);

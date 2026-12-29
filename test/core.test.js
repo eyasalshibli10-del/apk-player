@@ -194,27 +194,37 @@ test('the bundled home screen is the version the program expects', async () => {
 test('old Android switches its own home off, and back on before ours is removed', async () => {
   const list = [/pm list packages/, 'package:com.android.launcher\r\npackage:com.a\r\n'];
   const d = recorder(18, [list, [/install -r/, 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]', 'Success']]);
-  assert.equal(await applyHome(d, true), true);
+  assert.equal(await applyHome(d, 'ours'), true);
   assert.ok(d.calls.includes('uninstall apkplayer.home'), 'a copy with another key is replaced');
   assert.ok(d.calls.includes('shell pm disable com.android.launcher'));
   assert.deepEqual(fs.readdirSync(d.paths.tmp), []);
 
   const back = recorder(18, [list, [/dumpsys package/, `Package [apkplayer.home] (1):\n versionCode=${VERSION_CODE}`]]);
-  assert.equal(await applyHome(back, false), false);
+  assert.equal(await applyHome(back, 'stock'), false);
   assert.ok(back.calls.indexOf('shell pm enable com.android.launcher') < back.calls.indexOf('uninstall apkplayer.home'));
 });
 
 test('a home screen that cannot be installed leaves the original in place', async () => {
   const d = recorder(18, [[/install -r/, 'Failure [X]']]);
-  assert.equal(await applyHome(d, true), false);
+  assert.equal(await applyHome(d, 'ours'), false);
   assert.ok(!d.calls.some((c) => c.includes('pm disable')));
 });
 
 test('Android 7 and later choose the home screen without switching anything off', async () => {
   const d = recorder(28, [[/dumpsys package/, `Package [apkplayer.home] (1):\n versionCode=${VERSION_CODE} minSdk=10`]]);
-  assert.equal(await applyHome(d, true), true);
+  assert.equal(await applyHome(d, 'ours'), true);
   assert.ok(d.calls.some((c) => c.includes('set-home-activity apkplayer.home/.HomeActivity')));
   assert.ok(!d.calls.some((c) => /install|pm disable/.test(c)));
+});
+
+test('a home screen the person installed can be chosen', async () => {
+  const homes = [/query-activities/, '3 activities found:\n  Activity #0:\n    com.stock/.Home\n    apkplayer.home/.HomeActivity\n    com.mine/com.x.Main\n'];
+  const d = Object.assign(recorder(28, [homes]), { packages: async () => ['apkplayer.home', 'com.mine'] });
+  assert.equal(await applyHome(d, 'own'), false);
+  assert.ok(d.calls.includes("shell cmd package set-home-activity 'com.mine/com.x.Main'"));
+  assert.ok(!d.calls.some((c) => c.includes('install')));
+  const none = Object.assign(recorder(28, [homes, [/install -r/, 'Success']]), { packages: async () => [] });
+  assert.equal(await applyHome(none, 'own'), true, 'ours is shown until there is one');
 });
 
 test('weather is read, and a city name cannot carry shell commands', async () => {

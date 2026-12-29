@@ -24,7 +24,7 @@ function cleanSettings(input, defaults, cpus) {
     cores: Number.isInteger(Number(s.cores)) ? Math.min(Math.max(1, Number(s.cores)), Math.max(1, cpus)) : defaults.cores,
     screen: Object.hasOwn(SCREENS, s.screen) ? s.screen : defaults.screen,
     version: Object.hasOwn(VERSIONS, s.version) ? String(s.version) : defaults.version,
-    home: s.home === 'stock' ? 'stock' : 'ours', // home screen of the Galaxy-sized devices
+    home: ['ours', 'stock', 'own'].includes(s.home) ? s.home : 'ours', // home screen of the Galaxy-sized devices
     city: cleanCity(s.city),
   };
 }

@@ -39,7 +39,7 @@ const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContent
 const snapshot = () => ({
   installed, setupRunning: Boolean(setupAbort), device: device.state, busy, apps: library.apps, settings: settings(), cores: os.cpus().length,
   versions: Object.entries(VERSIONS).map(([id, v]) => ({
-    id, title: v.title, note: v.note, galaxy: Boolean(v.galaxy), downloadGb: v.downloadGb, freeGb: v.freeGb, installed: isInstalled(paths, id),
+    id, title: v.title, note: v.note, galaxy: Boolean(v.galaxy), canChooseHome: v.sdk >= 24, downloadGb: v.downloadGb, freeGb: v.freeGb, installed: isInstalled(paths, id),
   })),
 });
 const pushState = () => send('state', snapshot());
@@ -50,7 +50,7 @@ device.on('state', pushState);
 async function updateHome() {
   if (device.state !== 'on' || !VERSIONS[device.version].galaxy) return;
   try {
-    if (!await applyHome(device, settings().home === 'ours')) return;
+    if (!await applyHome(device, settings().home)) return;
     await device.unlock();
     updateWeather(); // not awaited: the network may be slow
   } catch (err) {
@@ -60,7 +60,7 @@ async function updateHome() {
 
 async function updateWeather() {
   const { home, city } = settings();
-  if (device.state !== 'on' || !VERSIONS[device.version].galaxy || home !== 'ours') return;
+  if (device.state !== 'on' || !VERSIONS[device.version].galaxy || home === 'stock') return;
   try {
     await sendWeather(device, city); // shows the city even while offline
     if (!city) return;

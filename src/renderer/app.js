@@ -152,8 +152,18 @@ function updateVersionFields() {
   $('galaxy-note').hidden = !picked.galaxy;
   $('galaxy-fields').hidden = !picked.galaxy;
   form.elements.screen.disabled = picked.galaxy;
+  updateHomeNote();
 }
 form.elements.version.onchange = updateVersionFields;
+/** Only Android 7 and later let the program pick an installed home screen. */
+function updateHomeNote() {
+  const picked = state.versions.find((v) => v.id === form.elements.version.value);
+  $('own-note').hidden = form.elements.home.value !== 'own';
+  $('own-note').textContent = picked.canChooseHome
+    ? 'يلزم تثبيت ملف APK للواجهة على هذا الجهاز أولًا. إذا لم توجد واجهة مثبتة، يظهر تصميم البرنامج.'
+    : 'هذا الخيار يعمل على S6 وS7 وS8 فقط. على هذا الجهاز يظهر تصميم البرنامج.';
+}
+form.elements.home.onchange = updateHomeNote;
 
 $('open-settings').onclick = () => {
   form.elements.version.replaceChildren(...[['أندرويد حديث', false], ['بمقاس سامسونج جالكسي', true]].map(([label, galaxy]) => {

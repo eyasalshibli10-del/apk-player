@@ -37,8 +37,30 @@ async function install(device) {
   }
 }
 
-/** Switch the home screen to ours, or back to Android's own. Returns whether ours is in use. */
-async function applyHome(device, on) {
+/** The home screen app the person installed, if any. Android 7 and later only. */
+async function ownHome(device) {
+  if (!canChoose(device)) return null;
+  const mine = await device.packages();
+  const res = await device.adb(['shell', 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME']);
+  return [...res.output.matchAll(/^\s*([\w.]+)(\/[\w.$]+)\s*$/gm)].filter((m) => m[1] !== PKG && mine.includes(m[1])).map((m) => m[1] + m[2])[0] || null;
+}
+
+const showHome = (device) => device.adb(['shell', 'am start -a android.intent.action.MAIN -c android.intent.category.HOME'], { timeout: 60000 });
+
+/**
+ * Switch the home screen: 'ours', 'stock' (Android's own) or 'own' (one the person installed).
+ * Returns whether ours is in use. Without an installed one, 'own' shows ours.
+ */
+async function applyHome(device, choice) {
+  if (choice === 'own') {
+    const component = await ownHome(device);
+    if (component) {
+      await device.adb(['shell', `cmd package set-home-activity '${component}'`]);
+      await showHome(device);
+      return false;
+    }
+  }
+  const on = choice !== 'stock';
   const current = await installedVersion(device);
   if (!on && !current) return false;
   if (on && current !== VERSION_CODE && !await install(device)) return false; // Android's own home stays
@@ -52,7 +74,7 @@ async function applyHome(device, on) {
     await device.adb(['uninstall', PKG]);
   }
   // Not the home key: a system message on screen would swallow it.
-  await device.adb(['shell', 'am start -a android.intent.action.MAIN -c android.intent.category.HOME'], { timeout: 60000 });
+  await showHome(device);
   return on;
 }
 

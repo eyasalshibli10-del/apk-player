@@ -62,10 +62,10 @@ async function updateWeather() {
   const { home, city } = settings();
   if (device.state !== 'on' || !VERSIONS[device.version].galaxy || home !== 'ours') return;
   try {
-    await sendWeather(device, city && { city: city.name }); // shows the city even while offline
+    await sendWeather(device, city); // shows the city even while offline
     if (!city) return;
     const weather = await fetchWeather(fetch, city);
-    if (device.state === 'on' && settings().city?.name === city.name) await sendWeather(device, weather);
+    if (device.state === 'on' && settings().city?.name === city.name) await sendWeather(device, city, weather);
   } catch (err) {
     console.error(err);
   }

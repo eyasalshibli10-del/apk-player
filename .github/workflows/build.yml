@@ -23,7 +23,7 @@ jobs:
       - run: npm run dist
 
       - name: Fetch real weather for a city
-        run: node -e "const w=require('./src/core/weather');w.findCity(fetch,'الرياض').then(c=>w.fetchWeather(fetch,c)).then(r=>{console.log(r);if(!r.city)process.exit(1)})"
+        run: node -e "const w=require('./src/core/weather');w.findCity(fetch,'الرياض').then(async c=>{console.log(c,await w.fetchWeather(fetch,c));if(!c.latin)process.exit(1)})"
 
       - name: Install, open and check the app
         shell: pwsh

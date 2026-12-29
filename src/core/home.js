@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 /** Our own home screen for the Galaxy-sized devices. Its source is in launcher/. */
 const PKG = 'apkplayer.home';
 const ACTIVITY = `${PKG}/.HomeActivity`;
-const VERSION_CODE = 1; // same as in launcher/AndroidManifest.xml
+const VERSION_CODE = 2; // same as in launcher/AndroidManifest.xml
 const APK = path.join(__dirname, '..', 'assets', 'home.apk');
 
 // Before Android 7 there is no command to pick a home screen, so the unused one is switched off.
@@ -62,9 +62,13 @@ async function stockHomes(device) {
   return STOCK.filter((pkg) => all.includes(pkg));
 }
 
-/** Hand the weather to the home screen. Hex keeps the city name away from the shell. */
-async function sendWeather(device, weather) {
-  const data = Buffer.from(JSON.stringify(weather || { city: '' })).toString('hex');
+/**
+ * Hand the weather to the home screen, or null when no city is chosen.
+ * Hex keeps the city name away from the shell. Android 2.3 cannot join Arabic letters.
+ */
+async function sendWeather(device, city, weather) {
+  const name = city ? (device.sdk < 11 && city.latin) || city.name : '';
+  const data = Buffer.from(JSON.stringify({ ...weather, city: name })).toString('hex');
   await device.adb(['shell', `am broadcast -n ${PKG}/.WeatherReceiver --es data ${data}`]);
 }
 

@@ -17,7 +17,9 @@ async function findCity(fetch, name) {
   }
   const place = found.results?.[0];
   if (!place) throw new UserError('CITY', `لم توجد مدينة باسم «${name}»، فلم تُحفظ. بقية الإعدادات محفوظة.`);
-  return { name: String(place.name), country: String(place.country || ''), latitude: Number(place.latitude), longitude: Number(place.longitude) };
+  // The Latin name is only a nicety for the oldest Android, so failing to get it is fine.
+  const latin = await get(fetch, `https://geocoding-api.open-meteo.com/v1/get?${new URLSearchParams({ id: place.id, language: 'en', format: 'json' })}`).then((p) => p.name, () => '');
+  return { name: String(place.name), latin: String(latin || ''), latitude: Number(place.latitude), longitude: Number(place.longitude) };
 }
 
 async function fetchWeather(fetch, city) {
@@ -25,7 +27,6 @@ async function fetchWeather(fetch, city) {
     latitude: city.latitude, longitude: city.longitude, current: 'temperature_2m,weather_code,is_day', daily: 'temperature_2m_max,temperature_2m_min', timezone: 'auto', forecast_days: 1,
   })}`);
   const weather = {
-    city: city.name,
     now: Math.round(data.current.temperature_2m),
     high: Math.round(data.daily.temperature_2m_max[0]),
     low: Math.round(data.daily.temperature_2m_min[0]),
@@ -39,7 +40,7 @@ async function fetchWeather(fetch, city) {
 /** A saved city, or null if the settings file holds anything else. */
 function cleanCity(city) {
   const ok = city && typeof city.name === 'string' && city.name && Number.isFinite(city.latitude) && Number.isFinite(city.longitude);
-  return ok ? { name: city.name, country: String(city.country || ''), latitude: city.latitude, longitude: city.longitude } : null;
+  return ok ? { name: city.name, latin: String(city.latin || ''), latitude: city.latitude, longitude: city.longitude } : null;
 }
 
 module.exports = { findCity, fetchWeather, cleanCity };

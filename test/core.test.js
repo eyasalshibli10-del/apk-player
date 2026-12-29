@@ -219,12 +219,15 @@ test('Android 7 and later choose the home screen without switching anything off'
 
 test('weather is read, and a city name cannot carry shell commands', async () => {
   const reply = (body) => async () => ({ ok: true, json: async () => body });
-  const city = await findCity(reply({ results: [{ name: "x'; reboot", country: 'ص', latitude: 24.7, longitude: 46.7 }] }), 'x');
+  const city = await findCity(reply({ results: [{ id: 7, name: "x'; reboot", latitude: 24.7, longitude: 46.7 }] }), 'x');
   await assert.rejects(findCity(reply({}), 'لا شيء'), { code: 'CITY' });
   await assert.rejects(findCity(async () => { throw new Error('offline'); }, 'x'), { code: 'WEATHER' });
   const weather = await fetchWeather(reply({ current: { temperature_2m: -0.6, weather_code: 3, is_day: 0 }, daily: { temperature_2m_max: [4.4], temperature_2m_min: [-5.2] } }), city);
-  assert.deepEqual({ ...weather, city: '' }, { city: '', now: -1, high: 4, low: -5, code: 3, day: false });
+  assert.deepEqual(weather, { now: -1, high: 4, low: -5, code: 3, day: false });
   const d = recorder(28, []);
-  await sendWeather(d, weather);
+  await sendWeather(d, city, weather);
   assert.match(d.calls[0], /--es data [0-9a-f]+$/);
+  const old = recorder(10, []);
+  await sendWeather(old, { ...city, latin: 'Riyadh' }, weather);
+  assert.equal(JSON.parse(Buffer.from(old.calls[0].split(' ').pop(), 'hex')).city, 'Riyadh');
 });
